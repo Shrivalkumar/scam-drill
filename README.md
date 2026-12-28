@@ -4,6 +4,10 @@ A fire drill for "digital arrest" phone calls. An AI plays a made-up officer in 
 
 Everyone in the call is invented, the person agrees first, and they use a fake identity card shown on screen.
 
+**Live: https://scam-drill-wmhx.onrender.com**
+
+You need an access code to start a call, so that the free voice quota is not used up by strangers. Ask me for one. The first load can take about a minute, because the free server sleeps when nobody is using it.
+
 ## Run it
 
 Needs Node 22 or newer.
