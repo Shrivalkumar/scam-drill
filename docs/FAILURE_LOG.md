@@ -13,6 +13,7 @@ Found on 28 Dec 2026, in real calls to Gemini. A macOS computer voice played the
 | The advice used male or female verbs at random | Hindi verbs carry gender | The prompt asks for neutral wording |
 | 1930 was hidden in the captions | It was said twice, so it looked like an 8-digit number | Repeats of 1930 are never masked |
 | An empty audio chunk could silence the caller for good | Gemini sometimes sends a chunk of one sample, which became an empty chunk that the player never moved past | Empty chunks are skipped, with a test |
+| On the deployed site the coach was refused: "free limit reached" | gemini-live-1 allows 20 sessions a day on the free tier, and a drill with its coach uses two | The server moves to gemini-4-live, then gemini-3.8-live, which have their own limits |
 
 ## Known limits
 

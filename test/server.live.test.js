@@ -127,3 +127,25 @@ test('error mapping', () => {
   assert.match(toLiveError(1008, 'blocked for safety').message, /another scenario/);
   assert.equal(toLiveError(1006).code, 'upstream');
 });
+
+test('moves to the next model when one is out of quota, and reports an error after the last', async (t) => {
+  const asked = [];
+  let working = 'model-b';
+  const url = await fakeService(t, (service) => {
+    if (service.received.length > 1) return;
+    const model = service.received[0].setup.model.replace('models/', '');
+    asked.push(model);
+    if (model === working) service.reply({ setupComplete: {} });
+    else service.ws.close(1011, 'You exceeded your current quota');
+  });
+  const live = openLive({ ...OPTIONS, url, model: 'model-a, model-b' });
+  await once(live, 'open');
+  live.close();
+  assert.deepEqual(asked, ['model-a', 'model-b']);
+
+  working = 'none';
+  const unlucky = openLive({ ...OPTIONS, url, model: 'model-a,model-b' });
+  const [error] = await once(unlucky, 'error');
+  assert.equal(error.code, 'rate_limited');
+  assert.equal(asked.length, 4);
+});

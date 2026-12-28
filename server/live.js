@@ -59,7 +59,7 @@ function setupMessage({ model, systemInstruction, tools, languageCode, voice, vo
 export function openLive({
   openingCue,
   apiKey = process.env.GEMINI_API_KEY,
-  model = process.env.LIVE_MODEL || 'gemini-live-1',
+  model = process.env.LIVE_MODEL || 'gemini-live-1,gemini-4-live,gemini-3.8-live',
   url = LIVE_URL,
   ...options
 }) {
@@ -75,16 +75,22 @@ export function openLive({
     return live;
   }
 
-  // The key is part of this address, so the address must never be logged.
-  const socket = new WebSocket(`${url}?key=${encodeURIComponent(apiKey)}`, { handshakeTimeout: 15_000 });
+  // Each model has its own free daily limit. If one has run out, the next in the list is tried.
+  const models = model.split(',').map((name) => name.trim()).filter(Boolean);
+  let socket;
   const send = (message) => {
     if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   };
   const fail = (status, reason) => {
     if (finished) return;
-    finished = true;
-    live.emit('error', toLiveError(status, String(reason).replaceAll(apiKey, '[key]')));
+    const error = toLiveError(status, String(reason).replaceAll(apiKey, '[key]'));
     socket.terminate();
+    if (!ready && error.code === 'rate_limited' && models.length > 1) {
+      console.error(`voice model ${models.shift()} has reached its limit, trying ${models[0]}`);
+      return connect();
+    }
+    finished = true;
+    live.emit('error', error);
   };
 
   live.sendAudio = (pcm) => {
@@ -98,9 +104,7 @@ export function openLive({
     socket.close(1000);
   };
 
-  socket.on('open', () => send(setupMessage({ model, ...options })));
-
-  socket.on('message', (raw) => {
+  function onMessage(raw) {
     if (finished) return;
     let message;
     try {
@@ -117,7 +121,7 @@ export function openLive({
     for (const call of message.toolCall?.functionCalls ?? []) {
       live.emit('toolCall', { name: call.name, args: call.args ?? {} });
     }
-  });
+  }
 
   function readContent(content) {
     if (content.inputTranscription?.text) live.emit('heard', content.inputTranscription.text);
@@ -129,15 +133,25 @@ export function openLive({
     if (content.turnComplete) live.emit('turnComplete');
   }
 
-  socket.on('unexpected-response', (_req, res) => fail(res.statusCode, 'handshake refused'));
-  socket.on('error', (error) => fail(0, error.message));
-  socket.on('close', (code, reasonBytes) => {
-    if (finished) return;
-    const reason = reasonBytes.toString();
-    if (!ready || code !== 1000) return fail(code, reason || 'connection closed');
-    finished = true;
-    live.emit('closed', { code, reason });
-  });
+  function connect() {
+    // The key is part of this address, so the address must never be logged.
+    const current = new WebSocket(`${url}?key=${encodeURIComponent(apiKey)}`, { handshakeTimeout: 15_000 });
+    socket = current;
+    // A socket we have given up on may still report its own closing. Ignore that.
+    const on = (event, handler) => current.on(event, (...args) => { if (socket === current) handler(...args); });
+    on('open', () => send(setupMessage({ model: models[0], ...options })));
+    on('message', onMessage);
+    on('unexpected-response', (_req, res) => fail(res.statusCode, 'handshake refused'));
+    on('error', (error) => fail(0, error.message));
+    on('close', (code, reasonBytes) => {
+      if (finished) return;
+      const reason = reasonBytes.toString();
+      if (!ready || code !== 1000) return fail(code, reason || 'connection closed');
+      finished = true;
+      live.emit('closed', { code, reason });
+    });
+  }
 
+  connect();
   return live;
 }

@@ -1,5 +1,6 @@
 // Runs real calls against a running server, with the macOS Hindi voice playing the person.
-// Usage: node tools/live-check.mjs [port] [case ...]   (macOS only, uses real API quota)
+// Usage: node tools/live-check.mjs [port or https address] [case ...]   (macOS only, uses real API quota)
+// If the server needs an access code: ACCESS_CODE=... node tools/live-check.mjs ...
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { join } from 'node:path';
 import WebSocket from 'ws';
 
 const [port = '3111', ...only] = process.argv.slice(2);
+const site = port.startsWith('http') ? port.replace(/\/$/, '') : `http://localhost:${port}`;
 const DIGITS = ['ज़ीरो', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ'];
 const spell = (number) => [...number].map((digit) => DIGITS[digit]).join(', ');
 
@@ -30,7 +32,7 @@ function speech(text) {
 function run(name) {
   const plan = CASES[name];
   return new Promise((resolve) => {
-    const ws = new WebSocket(`ws://localhost:${port}/ws`, { origin: `http://localhost:${port}` });
+    const ws = new WebSocket(`${site.replace('http', 'ws')}/ws`, { origin: site });
     const out = { name, want: plan.want, got: null, log: [], replyMs: [], interruptions: 0 };
     let lines = []; let queue = Buffer.alloc(0); let card; let spokenAt = 0; let playingUntil = 0; let next; let phase;
     const finish = () => { clearInterval(mic); clearTimeout(limit); clearTimeout(next); ws.close(); resolve(out); };
@@ -52,7 +54,7 @@ function run(name) {
       }
       ws.send(frame);
     }, 40);
-    ws.on('open', () => ws.send(JSON.stringify({ type: 'start', scenarioId: plan.scenarioId, language: 'hinglish' })));
+    ws.on('open', () => ws.send(JSON.stringify({ type: 'start', scenarioId: plan.scenarioId, language: 'hinglish', accessCode: process.env.ACCESS_CODE })));
     ws.on('error', (error) => { out.log.push(`! ${error.message}`); finish(); });
     ws.on('close', () => finish());
     ws.on('message', (data, binary) => {
