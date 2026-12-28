@@ -3,6 +3,7 @@ services:
     name: scam-drill
     runtime: docker
     plan: free
+    region: singapore # closest to India; cannot be changed after the first deploy
     healthCheckPath: /healthz
     autoDeploy: false
     envVars:
