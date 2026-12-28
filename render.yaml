@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: scam-drill
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: false
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ACCESS_CODE
+        sync: false
+      - key: MOCK
+        value: "0"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: MAX_CONCURRENT
+        value: "3"
+      - key: MAX_CALLS_PER_IP_PER_HOUR
+        value: "10"

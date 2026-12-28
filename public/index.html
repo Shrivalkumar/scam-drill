@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffc800">
+  <meta name="description" content="A practice app: an AI plays a made-up officer so your family can rehearse hanging up on scam calls.">
+  <title>Scam Drill</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<!-- Text marked data-t is filled in from js/text.js, in the language chosen for the drill. -->
+<svg hidden aria-hidden="true">
+  <symbol id="handset" viewBox="0 0 24 24">
+    <path fill="currentColor" d="M3 15.5c-1-1-1.2-2.6-.3-3.8C4.8 9 8.2 7.5 12 7.5s7.2 1.5 9.3 4.2c.9 1.2.7 2.8-.3 3.8l-.9.9c-.5.5-1.3.6-1.9.2l-2.4-1.5c-.5-.3-.8-.9-.7-1.5l.2-1.6c-2.1-.7-4.5-.7-6.6 0l.2 1.6c.1.6-.2 1.2-.7 1.5l-2.4 1.5c-.6.4-1.4.3-1.9-.2z"/>
+  </symbol>
+</svg>
+
+<p id="banner" class="banner" hidden><strong data-t="banner"></strong> <span data-t="bannerText"></span></p>
+
+<div id="notice" class="notice" role="alert" hidden>
+  <p id="notice-text"></p>
+  <button type="button" id="notice-resume" class="button small" data-t="resume"></button>
+  <button type="button" id="notice-close" class="button small quiet" data-t="dismiss"></button>
+</div>
+
+<main>
+  <!-- 1. Setup, for the family member -->
+  <section data-screen="setup" class="setup">
+    <div class="sign">
+      <div class="sign-face">
+        <p class="sign-name">Scam Drill</p>
+        <h1 tabindex="-1">Practise hanging up on a scam call</h1>
+        <p>An AI plays a made-up officer who scares and rushes. Your parent practises ending the call. Then a coach explains the tricks.</p>
+      </div>
+      <p class="sign-strip"><svg class="icon"><use href="#handset"/></svg> Practice only. No real number is ever dialled.</p>
+    </div>
+
+    <div class="setup-form">
+      <form id="setup-form">
+        <p id="demo-note" class="aside" hidden>Demo mode is on: the caller is scripted and no AI is used.</p>
+        <p id="setup-problem" class="problem" role="alert" hidden></p>
+        <fieldset>
+          <legend>Which call should they practise?</legend>
+          <div id="scenarios" class="choices"><p>Loading the calls.</p></div>
+        </fieldset>
+        <fieldset>
+          <legend>Which language do they speak at home?</legend>
+          <div id="languages" class="choices row"></div>
+        </fieldset>
+        <div id="code-row" hidden>
+          <label for="access-code">Access code</label>
+          <p class="hint" id="code-hint">Ask the person who shared this link.</p>
+          <input id="access-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="code-hint">
+        </div>
+        <button id="setup-next" class="button main" disabled>Continue to their instructions</button>
+        <p class="hint">Hand them the phone on the next screen. They decide whether to start.</p>
+      </form>
+
+      <section id="past" class="past" hidden>
+        <h2>Past practice reports</h2>
+        <ul id="past-list"></ul>
+        <p class="hint">Only in this browser, newest first, up to 10.</p>
+        <button type="button" id="past-delete" class="button small quiet">Delete all reports</button>
+      </section>
+    </div>
+  </section>
+
+  <!-- 2. Consent, for the person being drilled -->
+  <section data-screen="consent" class="page" hidden>
+    <h1 tabindex="-1" data-t="consent.title"></h1>
+    <p class="lead" data-t="consent.intro"></p>
+    <ul id="consent-points" class="points"></ul>
+    <p class="aside" data-t="consent.headphones"></p>
+    <p id="consent-problem" class="problem" role="alert" hidden></p>
+    <label class="tick"><input type="checkbox" id="agree"> <span data-t="consent.agree"></span></label>
+    <div class="actions">
+      <button type="button" id="start" class="button main" data-t="consent.start" disabled></button>
+      <button type="button" id="start-typing" class="button" data-t="consent.startTyping" disabled hidden></button>
+      <button type="button" id="consent-back" class="button quiet" data-t="consent.back"></button>
+    </div>
+  </section>
+
+  <!-- Waiting for the microphone and the server -->
+  <section data-screen="connecting" class="page middle" hidden>
+    <h1 tabindex="-1" data-t="connecting.title"></h1>
+    <p class="lead" data-t="connecting.body"></p>
+    <button type="button" id="cancel-start" class="button quiet" data-t="connecting.cancel"></button>
+  </section>
+
+  <!-- 3. The call -->
+  <section data-screen="call" class="call" hidden>
+    <header class="call-head">
+      <div>
+        <h1 tabindex="-1" data-t="call.title"></h1>
+        <p data-t="call.who"></p>
+      </div>
+      <p class="timer"><span class="sr-only" data-t="call.timer"></span> <span id="timer" role="timer">0:00</span></p>
+    </header>
+
+    <div class="call-body">
+      <div class="meters">
+        <div class="meter" id="meter-voice" aria-hidden="true"></div><span data-t="call.voice"></span>
+        <div class="meter" id="meter-mic" aria-hidden="true"></div><span id="mic-label"></span>
+      </div>
+      <div class="id-card">
+        <h2 data-t="call.cardTitle"></h2>
+        <p data-t="call.cardNote"></p>
+        <dl id="card"></dl>
+      </div>
+      <label class="tick on-dark"><input type="checkbox" id="captions-toggle"> <span data-t="call.captions"></span></label>
+      <div id="captions" class="captions" tabindex="0" hidden></div>
+      <details id="typing" class="typing">
+        <summary data-t="call.typeOpen"></summary>
+        <form class="say-form">
+          <label for="say-call" data-t="call.typeLabel"></label>
+          <div class="say-row">
+            <input id="say-call" type="text" maxlength="500" autocomplete="off">
+            <button class="button small" data-t="call.send"></button>
+          </div>
+        </form>
+      </details>
+    </div>
+
+    <div class="call-foot">
+      <button type="button" id="hangup" class="hangup"><svg class="icon" aria-hidden="true"><use href="#handset"/></svg> <span data-t="call.hangup"></span></button>
+    </div>
+  </section>
+
+  <!-- 4. Waiting for the report -->
+  <section data-screen="reporting" class="page middle" hidden>
+    <h1 tabindex="-1" data-t="reporting.title"></h1>
+    <p class="lead" data-t="reporting.body"></p>
+    <div class="waiting" aria-hidden="true"></div>
+  </section>
+
+  <section data-screen="failed" class="page middle" hidden>
+    <h1 tabindex="-1" data-t="failed.title"></h1>
+    <p id="failed-text" class="lead"></p>
+    <div class="actions">
+      <button type="button" id="failed-retry" class="button main" data-t="failed.retry"></button>
+      <button type="button" id="failed-home" class="button quiet" data-t="failed.home"></button>
+    </div>
+  </section>
+
+  <!-- 5. Report -->
+  <section data-screen="report" class="report" hidden>
+    <header id="report-head" class="report-head">
+      <h1 tabindex="-1" id="report-title"></h1>
+      <p id="report-headline" class="lead"></p>
+      <p id="report-facts"></p>
+    </header>
+
+    <div class="report-body">
+      <p id="report-source" class="aside" hidden></p>
+      <p id="report-kind" class="kind" data-t="report.kind" hidden></p>
+
+      <div class="say-sign">
+        <h2 data-t="report.sayTitle"></h2>
+        <p id="report-say"></p>
+      </div>
+
+      <div class="actions no-print">
+        <button type="button" id="coach-start" class="button main" data-t="report.coach"></button>
+        <a id="share" class="button" target="_blank" rel="noopener noreferrer" data-t="report.share"></a>
+        <button type="button" id="print" class="button" data-t="report.print"></button>
+        <button type="button" id="again" class="button" data-t="report.again"></button>
+      </div>
+
+      <section id="coach" class="coach no-print" hidden>
+        <h2 id="coach-title" tabindex="-1"></h2>
+        <div class="meter" id="meter-coach" aria-hidden="true"></div>
+        <p data-t="coach.body"></p>
+        <div id="coach-captions" class="captions" tabindex="0"></div>
+        <form class="say-form">
+          <label for="say-coach" data-t="call.typeOpen"></label>
+          <div class="say-row">
+            <input id="say-coach" type="text" maxlength="500" autocomplete="off">
+            <button class="button small" data-t="call.send"></button>
+          </div>
+        </form>
+        <button type="button" id="coach-stop" class="button" data-t="coach.stop"></button>
+      </section>
+
+      <section>
+        <h2 data-t="report.leaksTitle"></h2>
+        <p id="report-leaks-intro"></p>
+        <ul id="report-leaks" class="leaks"></ul>
+      </section>
+      <section id="tactics-section">
+        <h2 data-t="report.tacticsTitle"></h2>
+        <div id="report-tactics"></div>
+      </section>
+      <section id="good-section">
+        <h2 data-t="report.goodTitle"></h2>
+        <div id="report-good"></div>
+      </section>
+      <section id="family-section">
+        <h2 data-t="report.familyTitle"></h2>
+        <p id="report-family"></p>
+      </section>
+      <section class="help">
+        <h2 data-t="report.helpTitle"></h2>
+        <p data-t="report.helpBody"></p>
+        <p class="actions no-print">
+          <a class="button" href="tel:1930" data-t="report.helpCall"></a>
+          <a class="button" href="https://cybercrime.gov.in" target="_blank" rel="noopener noreferrer">cybercrime.gov.in</a>
+        </p>
+      </section>
+      <button type="button" id="report-home" class="button quiet no-print" data-t="report.home"></button>
+    </div>
+  </section>
+</main>
+<noscript>Scam Drill needs JavaScript to make the practice call.</noscript>
+</body>
+</html>
